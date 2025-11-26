@@ -3,10 +3,13 @@ import java.awt.Dimension;
 import java.awt.Font;
 import java.awt.FontMetrics;
 import java.awt.Graphics;
+import java.awt.Graphics2D;
+import java.awt.RenderingHints;
 import java.awt.event.ActionEvent;
 import java.awt.event.ActionListener;
 import java.awt.event.KeyAdapter;
 import java.awt.event.KeyEvent;
+import java.io.*;
 import javax.swing.JPanel;
 import javax.swing.Timer;
 
@@ -20,7 +23,8 @@ public class GamePanel extends JPanel implements ActionListener {
     private final int PANEL_HEIGHT = 600;
     private final int UNIT_SIZE = 25;
     private final int GAME_UNITS = (PANEL_WIDTH * PANEL_HEIGHT) / (UNIT_SIZE * UNIT_SIZE);
-    private final int DELAY = 100;
+    private int delay = 100;
+    private final int MIN_DELAY = 50;
     
     // Array untuk menyimpan koordinat tubuh ular
     private final int[] x = new int[GAME_UNITS];
@@ -34,6 +38,9 @@ public class GamePanel extends JPanel implements ActionListener {
     private char direction = 'R'; // R=Right, L=Left, U=Up, D=Down
     private boolean running = false;
     private Timer timer;
+    private int highScore = 0;
+    private int level = 1;
+    private final String HIGH_SCORE_FILE = "highscore.dat";
     
     /**
      * Constructor GamePanel
@@ -43,6 +50,7 @@ public class GamePanel extends JPanel implements ActionListener {
         this.setBackground(Color.BLACK);
         this.setFocusable(true);
         this.addKeyListener(new MyKeyAdapter());
+        loadHighScore();
         startGame();
     }
     
@@ -52,7 +60,7 @@ public class GamePanel extends JPanel implements ActionListener {
     public void startGame() {
         newFood();
         running = true;
-        timer = new Timer(DELAY, this);
+        timer = new Timer(delay, this);
         timer.start();
     }
     
@@ -70,37 +78,52 @@ public class GamePanel extends JPanel implements ActionListener {
      */
     public void draw(Graphics g) {
         if (running) {
-            // Menggambar grid (opsional)
-            /*
-            g.setColor(Color.DARK_GRAY);
-            for (int i = 0; i < PANEL_HEIGHT / UNIT_SIZE; i++) {
-                g.drawLine(i * UNIT_SIZE, 0, i * UNIT_SIZE, PANEL_HEIGHT);
-                g.drawLine(0, i * UNIT_SIZE, PANEL_WIDTH, i * UNIT_SIZE);
-            }
-            */
+            Graphics2D g2d = (Graphics2D) g;
+            g2d.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
             
-            // Menggambar makanan
-            g.setColor(Color.RED);
-            g.fillOval(foodX, foodY, UNIT_SIZE, UNIT_SIZE);
+            // Menggambar makanan dengan efek berkilau
+            g2d.setColor(new Color(255, 0, 0));
+            g2d.fillOval(foodX, foodY, UNIT_SIZE, UNIT_SIZE);
+            g2d.setColor(new Color(255, 100, 100));
+            g2d.fillOval(foodX + 5, foodY + 5, UNIT_SIZE - 10, UNIT_SIZE - 10);
             
-            // Menggambar ular
+            // Menggambar ular dengan gradient
             for (int i = 0; i < bodyParts; i++) {
                 if (i == 0) {
-                    // Kepala ular
-                    g.setColor(Color.GREEN);
-                    g.fillRect(x[i], y[i], UNIT_SIZE, UNIT_SIZE);
+                    // Kepala ular dengan warna terang
+                    g2d.setColor(new Color(0, 255, 0));
+                    g2d.fillRoundRect(x[i], y[i], UNIT_SIZE, UNIT_SIZE, 10, 10);
+                    // Mata ular
+                    g2d.setColor(Color.WHITE);
+                    g2d.fillOval(x[i] + 5, y[i] + 5, 5, 5);
+                    g2d.fillOval(x[i] + 15, y[i] + 5, 5, 5);
+                    g2d.setColor(Color.BLACK);
+                    g2d.fillOval(x[i] + 7, y[i] + 7, 2, 2);
+                    g2d.fillOval(x[i] + 17, y[i] + 7, 2, 2);
                 } else {
-                    // Tubuh ular
-                    g.setColor(new Color(45, 180, 0));
-                    g.fillRect(x[i], y[i], UNIT_SIZE, UNIT_SIZE);
+                    // Tubuh ular dengan gradient dari terang ke gelap
+                    int green = Math.max(100, 255 - (i * 5));
+                    g2d.setColor(new Color(0, green, 0));
+                    g2d.fillRoundRect(x[i], y[i], UNIT_SIZE, UNIT_SIZE, 8, 8);
                 }
             }
             
+            // Panel info di bagian atas
+            g2d.setColor(new Color(50, 50, 50, 200));
+            g2d.fillRect(0, 0, PANEL_WIDTH, 40);
+            
             // Menampilkan skor
-            g.setColor(Color.WHITE);
-            g.setFont(new Font("Ink Free", Font.BOLD, 30));
-            FontMetrics metrics = getFontMetrics(g.getFont());
-            g.drawString("Skor: " + foodEaten, (PANEL_WIDTH - metrics.stringWidth("Skor: " + foodEaten)) / 2, g.getFont().getSize());
+            g2d.setColor(Color.YELLOW);
+            g2d.setFont(new Font("Arial", Font.BOLD, 20));
+            g2d.drawString("Skor: " + foodEaten, 20, 28);
+            
+            // Menampilkan level
+            g2d.setColor(Color.CYAN);
+            g2d.drawString("Level: " + level, 200, 28);
+            
+            // Menampilkan high score
+            g2d.setColor(Color.ORANGE);
+            g2d.drawString("High Score: " + highScore, 370, 28);
         } else {
             gameOver(g);
         }
@@ -149,6 +172,16 @@ public class GamePanel extends JPanel implements ActionListener {
             bodyParts++;
             foodEaten++;
             newFood();
+            
+            // Tingkatkan level setiap 5 makanan
+            if (foodEaten % 5 == 0) {
+                level++;
+                // Tingkatkan kecepatan game
+                if (delay > MIN_DELAY) {
+                    delay = Math.max(MIN_DELAY, delay - 5);
+                    timer.setDelay(delay);
+                }
+            }
         }
     }
     
@@ -174,7 +207,7 @@ public class GamePanel extends JPanel implements ActionListener {
         }
         
         // Cek apakah kepala menabrak dinding atas
-        if (y[0] < 0) {
+        if (y[0] < 40) { // Hindari info panel
             running = false;
         }
         
@@ -185,6 +218,11 @@ public class GamePanel extends JPanel implements ActionListener {
         
         if (!running) {
             timer.stop();
+            // Update high score jika diperlukan
+            if (foodEaten > highScore) {
+                highScore = foodEaten;
+                saveHighScore();
+            }
         }
     }
     
@@ -192,23 +230,51 @@ public class GamePanel extends JPanel implements ActionListener {
      * Menampilkan layar game over
      */
     public void gameOver(Graphics g) {
-        // Menampilkan skor akhir
-        g.setColor(Color.RED);
-        g.setFont(new Font("Ink Free", Font.BOLD, 40));
-        FontMetrics metrics1 = getFontMetrics(g.getFont());
-        g.drawString("Skor Akhir: " + foodEaten, (PANEL_WIDTH - metrics1.stringWidth("Skor Akhir: " + foodEaten)) / 2, PANEL_HEIGHT / 2);
+        Graphics2D g2d = (Graphics2D) g;
+        g2d.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
         
-        // Menampilkan teks Game Over
-        g.setColor(Color.RED);
-        g.setFont(new Font("Ink Free", Font.BOLD, 75));
-        FontMetrics metrics2 = getFontMetrics(g.getFont());
-        g.drawString("Game Over", (PANEL_WIDTH - metrics2.stringWidth("Game Over")) / 2, PANEL_HEIGHT / 2 - 50);
+        // Background semi-transparan
+        g2d.setColor(new Color(0, 0, 0, 200));
+        g2d.fillRect(0, 0, PANEL_WIDTH, PANEL_HEIGHT);
+        
+        // Menampilkan teks Game Over dengan shadow
+        g2d.setFont(new Font("Arial", Font.BOLD, 75));
+        FontMetrics metrics2 = getFontMetrics(g2d.getFont());
+        // Shadow
+        g2d.setColor(new Color(100, 0, 0));
+        g2d.drawString("GAME OVER", (PANEL_WIDTH - metrics2.stringWidth("GAME OVER")) / 2 + 3, PANEL_HEIGHT / 2 - 97);
+        // Text utama
+        g2d.setColor(Color.RED);
+        g2d.drawString("GAME OVER", (PANEL_WIDTH - metrics2.stringWidth("GAME OVER")) / 2, PANEL_HEIGHT / 2 - 100);
+        
+        // Menampilkan skor akhir
+        g2d.setColor(Color.YELLOW);
+        g2d.setFont(new Font("Arial", Font.BOLD, 35));
+        FontMetrics metrics1 = getFontMetrics(g2d.getFont());
+        g2d.drawString("Skor Anda: " + foodEaten, (PANEL_WIDTH - metrics1.stringWidth("Skor Anda: " + foodEaten)) / 2, PANEL_HEIGHT / 2 - 20);
+        
+        // Menampilkan level
+        g2d.setColor(Color.CYAN);
+        g2d.drawString("Level: " + level, (PANEL_WIDTH - metrics1.stringWidth("Level: " + level)) / 2, PANEL_HEIGHT / 2 + 20);
+        
+        // Menampilkan high score
+        if (foodEaten >= highScore) {
+            g2d.setColor(Color.ORANGE);
+            g2d.setFont(new Font("Arial", Font.BOLD, 30));
+            FontMetrics metrics4 = getFontMetrics(g2d.getFont());
+            g2d.drawString("🏆 NEW HIGH SCORE! 🏆", (PANEL_WIDTH - metrics4.stringWidth("🏆 NEW HIGH SCORE! 🏆")) / 2, PANEL_HEIGHT / 2 + 60);
+        } else {
+            g2d.setColor(Color.ORANGE);
+            g2d.setFont(new Font("Arial", Font.BOLD, 25));
+            FontMetrics metrics4 = getFontMetrics(g2d.getFont());
+            g2d.drawString("High Score: " + highScore, (PANEL_WIDTH - metrics4.stringWidth("High Score: " + highScore)) / 2, PANEL_HEIGHT / 2 + 60);
+        }
         
         // Instruksi restart
-        g.setColor(Color.WHITE);
-        g.setFont(new Font("Ink Free", Font.BOLD, 20));
-        FontMetrics metrics3 = getFontMetrics(g.getFont());
-        g.drawString("Tekan SPACE untuk main lagi", (PANEL_WIDTH - metrics3.stringWidth("Tekan SPACE untuk main lagi")) / 2, PANEL_HEIGHT / 2 + 50);
+        g2d.setColor(Color.WHITE);
+        g2d.setFont(new Font("Arial", Font.BOLD, 22));
+        FontMetrics metrics3 = getFontMetrics(g2d.getFont());
+        g2d.drawString("Tekan SPACE untuk main lagi", (PANEL_WIDTH - metrics3.stringWidth("Tekan SPACE untuk main lagi")) / 2, PANEL_HEIGHT / 2 + 120);
     }
     
     /**
@@ -256,6 +322,8 @@ public class GamePanel extends JPanel implements ActionListener {
                         // Restart game
                         bodyParts = 6;
                         foodEaten = 0;
+                        level = 1;
+                        delay = 100;
                         direction = 'R';
                         for (int i = 0; i < bodyParts; i++) {
                             x[i] = 0;
@@ -265,6 +333,31 @@ public class GamePanel extends JPanel implements ActionListener {
                     }
                     break;
             }
+        }
+    }
+    
+    /**
+     * Load high score dari file
+     */
+    private void loadHighScore() {
+        try (BufferedReader reader = new BufferedReader(new FileReader(HIGH_SCORE_FILE))) {
+            String line = reader.readLine();
+            if (line != null) {
+                highScore = Integer.parseInt(line);
+            }
+        } catch (IOException | NumberFormatException e) {
+            highScore = 0;
+        }
+    }
+    
+    /**
+     * Simpan high score ke file
+     */
+    private void saveHighScore() {
+        try (BufferedWriter writer = new BufferedWriter(new FileWriter(HIGH_SCORE_FILE))) {
+            writer.write(String.valueOf(highScore));
+        } catch (IOException e) {
+            System.err.println("Error saving high score: " + e.getMessage());
         }
     }
 }
